@@ -4,6 +4,7 @@ name: "Update license"
 on:
   schedule:
     - cron: "0 6 1 1 *"
+      timezone: Asia/Shanghai
   workflow_dispatch:
 
 concurrency:
@@ -12,6 +13,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
   update:
@@ -27,21 +31,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: "Update license"
+      - name: "Update license year"
         id: license
         uses: FantasticFiasco/action-update-license-year@v3
         with:
           token: ${{ github.token }}
-          path: "LICENSE"
-          commitTitle: "docs: update license year to {{currentYear}}"
+          commitTitle: "chore: update license year to {{ currentYear }}"
           commitAuthorName: "github-actions[bot]"
           commitAuthorEmail: "41898282+github-actions[bot]@users.noreply.github.com"
-          prTitle: "docs: update license year to {{currentYear}}"
-          labels: "documentation"
+          prTitle: "chore: update license year to {{ currentYear }}"
 
       - name: "Approve and auto merge"
         if: steps.license.outputs.pullRequestNumber != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUM: ${{ steps.license.outputs.pullRequestNumber }}
-        run: gh pr merge --squash --auto --delete-branch "$PR_NUM"
+        run: |
+          gh pr review --approve ${{ steps.license.outputs.pullRequestNumber }}
+          gh pr merge --auto --delete-branch --squash ${{ steps.license.outputs.pullRequestNumber }}
