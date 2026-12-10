@@ -1,11 +1,11 @@
 # Kubernetes images
 
 ```shell
-registry.k8s.io/kube-apiserver:v1.35.10
-registry.k8s.io/kube-controller-manager:v1.35.10
-registry.k8s.io/kube-scheduler:v1.35.10
-registry.k8s.io/kube-proxy:v1.35.10
-registry.k8s.io/coredns/coredns:v1.13.1
-registry.k8s.io/pause:3.10.1
-registry.k8s.io/etcd:3.6.6-0
+registry.k8s.io/kube-apiserver:v1.37.4
+registry.k8s.io/kube-controller-manager:v1.37.4
+registry.k8s.io/kube-scheduler:v1.37.4
+registry.k8s.io/kube-proxy:v1.37.4
+registry.k8s.io/coredns/coredns:v1.14.6
+registry.k8s.io/pause:3.10.2
+registry.k8s.io/etcd:3.7.0-0
 ```
