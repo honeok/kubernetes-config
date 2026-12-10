@@ -1,4 +1,9 @@
-.agents
-.codex
-.idea
-.vscode
+# editors and ides
+.idea/
+.vscode/
+*.swp
+
+# agents
+.agents/
+.codex/
+.codex-workflows/

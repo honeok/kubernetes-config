@@ -1,12 +1,13 @@
 ---
-name: "Sync kubernetes core images"
+name: "Sync kubernetes images"
 
 on:
   push:
     branches: [main]
-    paths: ["images/kubernetes-core-images.md"]
+    paths: ["images/k8s-images.sh"]
   schedule:
-    - cron: "0 16 * * *"
+    - cron: "0 0 * * *"
+      timezone: Asia/Shanghai
   workflow_dispatch:
 
 concurrency:
@@ -21,8 +22,9 @@ env:
 
 jobs:
   build:
-    name: "Sync kubernetes core images"
+    name: "Sync kubernetes images"
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write
 
@@ -40,25 +42,20 @@ jobs:
           username: ${{ secrets.ALIYUN_USERNAME }}
           password: ${{ secrets.ALIYUN_PASSWORD }}
 
-      - name: "Sync kubernetes core images"
+      - name: "Sync kubernetes images"
         env:
           ALIYUN_REGISTRY: ${{ secrets.ALIYUN_REGISTRY }}
           ALIYUN_NAMESPACE: ${{ secrets.ALIYUN_NAMESPACE }}
         working-directory: images
         shell: bash
-        run: bash kubernetes-core-images.sh
-
-      - name: "Verify changed files"
-        id: changed
-        uses: tj-actions/verify-changed-files@v20
+        run: bash k8s-images.sh
 
       - name: "Commit and push changes"
-        if: steps.changed.outputs.files_changed == 'true'
-        uses: stefanzweifel/git-auto-commit-action@v7
-        with:
-          commit_message: "docs: sync kubernetes core images by github actions [no ci]"
-          commit_options: "--no-verify --signoff"
-          file_pattern: "images/kubernetes-core-images.md"
-          commit_user_name: "github-actions[bot]"
-          commit_user_email: "41898282+github-actions[bot]@users.noreply.github.com"
-          commit_author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+        run: |
+          if ! git diff --quiet HEAD -- images/k8s-images.md; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add images/k8s-images.md
+            git commit -sm "chore: sync kubernetes images by github actions [no ci]"
+            git push origin $(git branch --show-current)
+          fi
