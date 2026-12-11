@@ -40,16 +40,22 @@ to_lower() {
 
 # 同步至阿里云镜像仓库
 sync_images() {
-    local image tag dst_image
+    local image tag src_image dst_image src_digest dst_digest
 
     image="$1" tag="$2"
 
+    src_image="$image:$tag"
     dst_image="$ALIYUN_REGISTRY/$ALIYUN_NAMESPACE/${image##*/}:$tag"
-    docker buildx imagetools inspect "$dst_image" > /dev/null 2>&1 && _warn "$dst_image already exists, skip." && return 0
-    docker pull "$image:$tag"
-    docker tag "$image:$tag" "$dst_image"
-    _info "Syncing $dst_image" && docker push "$dst_image"
-    docker rmi -f "$image:$tag" "$dst_image"
+    src_digest="$(docker buildx imagetools inspect "$src_image" --format "{{.Manifest.Digest}}")"
+    dst_digest="$(docker buildx imagetools inspect "$dst_image" --format "{{.Manifest.Digest}}" 2> /dev/null || true)"
+
+    if [ "$src_digest" != "$dst_digest" ]; then
+        _info "Syncing $dst_image"
+        # docker buildx imagetools create --prefer-index=false --tag "$dst_image" "$image@$src_digest"
+        skopeo copy --all --preserve-digests "docker://$image@$src_digest" "docker://$dst_image"
+    else
+        _warn "$dst_image already up to date."
+    fi
 }
 
 # 更新镜像版本
@@ -69,12 +75,11 @@ main() {
         curl -L -O "https://dl.k8s.io/release/$version/bin/$(uname -s | to_lower)/$(dpkg --print-architecture | to_lower)/kubeadm"
         curl -L -O "https://dl.k8s.io/release/$version/bin/$(uname -s | to_lower)/$(dpkg --print-architecture | to_lower)/kubeadm.sha256"
         sha256sum -c <<< "$(< kubeadm.sha256) kubeadm" && chmod +x ./kubeadm
-
         mapfile -t images < <(./kubeadm config images list --kubernetes-version "$version")
         rm -f kubeadm kubeadm.sha256
+
         for image in "${images[@]}"; do
             sync_images "${image%:*}" "${image##*:}"
-
             if [ "$version" = "${VERSIONS[0]}" ]; then
                 update_md "${image%:*}" "${image##*:}"
             fi
