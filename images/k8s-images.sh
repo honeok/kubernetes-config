@@ -46,13 +46,17 @@ sync_images() {
 
     src_image="$image:$tag"
     dst_image="$ALIYUN_REGISTRY/$ALIYUN_NAMESPACE/${image##*/}:$tag"
-    src_digest="$(docker buildx imagetools inspect "$src_image" --format "{{.Manifest.Digest}}")"
-    dst_digest="$(docker buildx imagetools inspect "$dst_image" --format "{{.Manifest.Digest}}" 2> /dev/null || true)"
+
+    # --format: 将输出格式化为 Go 模板
+    # --no-tags: 跳过仓库中可用 Tag 的查询
+    src_digest="$(skopeo inspect --format '{{.Digest}}' --no-tags --retry-times 3 "docker://$src_image")"
+    dst_digest="$(skopeo inspect --format '{{.Digest}}' --no-tags --retry-times 3 "docker://$dst_image" 2> /dev/null || true)"
 
     if [ "$src_digest" != "$dst_digest" ]; then
         _info "Syncing $dst_image"
-        # docker buildx imagetools create --prefer-index=false --tag "$dst_image" "$image@$src_digest"
-        skopeo copy --all --preserve-digests "docker://$image@$src_digest" "docker://$dst_image"
+        # --all: 若源镜像为多架构镜像, 则复制所有架构的镜像
+        # --preserve-digests: 复制镜像时保留源镜像的所有 Digest
+        skopeo copy --all --preserve-digests --retry-times 3 "docker://$image@$src_digest" "docker://$dst_image"
     else
         _warn "$dst_image already up to date."
     fi
@@ -68,8 +72,8 @@ update_md() {
 }
 
 main() {
-    local version image
-    local -a images
+    local version image pid
+    local -a images pids
 
     for version in "${VERSIONS[@]}"; do
         curl -L -O "https://dl.k8s.io/release/$version/bin/$(uname -s | to_lower)/$(dpkg --print-architecture | to_lower)/kubeadm"
@@ -78,12 +82,24 @@ main() {
         mapfile -t images < <(./kubeadm config images list --kubernetes-version "$version")
         rm -f kubeadm kubeadm.sha256
 
+        # 并发同步当前版本所需的全部镜像
+        pids=()
         for image in "${images[@]}"; do
-            sync_images "${image%:*}" "${image##*:}"
-            if [ "$version" = "${VERSIONS[0]}" ]; then
-                update_md "${image%:*}" "${image##*:}"
-            fi
+            sync_images "${image%:*}" "${image##*:}" &
+            pids+=("$!")
         done
+
+        # 等待镜像同步完成
+        for pid in "${pids[@]}"; do
+            wait "$pid" || return 1
+        done
+
+        # 更新最新版本的镜像信息
+        if [ "$version" = "${VERSIONS[0]}" ]; then
+            for image in "${images[@]}"; do
+                update_md "${image%:*}" "${image##*:}"
+            done
+        fi
     done
 }
 
