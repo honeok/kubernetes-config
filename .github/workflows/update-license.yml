@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
 
     steps:
       - name: "Checkout repository"
@@ -32,19 +31,16 @@ jobs:
           fetch-depth: 0
 
       - name: "Update license year"
-        id: license
-        uses: FantasticFiasco/action-update-license-year@v3
+        uses: p3lim/license-year-updater@v2
         with:
-          token: ${{ github.token }}
-          commitTitle: "chore: update license year to {{ currentYear }}"
-          commitAuthorName: "github-actions[bot]"
-          commitAuthorEmail: "41898282+github-actions[bot]@users.noreply.github.com"
-          prTitle: "chore: update license year to {{ currentYear }}"
+          files: LICENSE
 
-      - name: "Approve and auto merge"
-        if: steps.license.outputs.pullRequestNumber != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: "Commit and push changes"
         run: |
-          gh pr review --approve ${{ steps.license.outputs.pullRequestNumber }}
-          gh pr merge --auto --delete-branch --squash ${{ steps.license.outputs.pullRequestNumber }}
+          if ! git diff --quiet HEAD -- LICENSE; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add LICENSE
+            git commit -sm "chore: update license year to $(date +%Y) [no ci]"
+            git push origin $(git branch --show-current)
+          fi
